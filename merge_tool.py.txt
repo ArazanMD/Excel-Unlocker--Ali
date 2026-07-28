@@ -1,0 +1,137 @@
+import pandas as pd
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import os
+
+class ExcelMergerApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("أداة دمج ملفات الإكسل - أبو رزان")
+        self.root.geometry("650x550")
+        self.root.configure(bg="#f4f4f9")
+        
+        self.schools_paths = []
+        self.master_path = ""
+
+        # تصميم العنوان العلوي (اسم أبو رزان)
+        header_frame = tk.Frame(root, bg="#2c3e50", pady=15)
+        header_frame.pack(fill=tk.X)
+        
+        title_label = tk.Label(header_frame, text="برنامج دمج ملفات الإكسل الذكي", 
+                               font=("Arial", 18, "bold"), bg="#2c3e50", fg="white")
+        title_label.pack()
+        
+        subtitle_label = tk.Label(header_frame, text="تطوير وإعداد: أبو رزان", 
+                                  font=("Arial", 14), bg="#2c3e50", fg="#f1c40f")
+        subtitle_label.pack()
+
+        # أزرار التحكم
+        btn_frame = tk.Frame(root, bg="#f4f4f9", pady=20)
+        btn_frame.pack()
+
+        self.btn_schools = tk.Button(btn_frame, text="1. اختر ملفات المدارس", font=("Arial", 12, "bold"), 
+                                     bg="#3498db", fg="white", width=25, command=self.select_schools)
+        self.btn_schools.grid(row=0, column=1, padx=10, pady=5)
+
+        self.btn_master = tk.Button(btn_frame, text="2. اختر القالب الأساسي", font=("Arial", 12, "bold"), 
+                                    bg="#e67e22", fg="white", width=25, command=self.select_master)
+        self.btn_master.grid(row=0, column=0, padx=10, pady=5)
+        
+        self.btn_merge = tk.Button(btn_frame, text="3. دمج وحفظ النتيجة", font=("Arial", 12, "bold"), 
+                                   bg="#2ecc71", fg="white", width=53, command=self.process_merge)
+        self.btn_merge.grid(row=1, column=0, columnspan=2, padx=10, pady=15)
+
+        # شاشة عرض السجلات (اللوج)
+        log_label = tk.Label(root, text="حالة العمليات:", font=("Arial", 12, "bold"), bg="#f4f4f9")
+        log_label.pack(anchor="e", padx=30)
+
+        self.log_area = tk.Text(root, height=12, width=70, font=("Courier", 10), bg="black", fg="#00ff00")
+        self.log_area.pack(pady=5)
+        self.log_area.insert(tk.END, "مرحباً بك يا أبو رزان. البرنامج جاهز للعمل...\n")
+        self.log_area.config(state=tk.DISABLED)
+
+    def write_log(self, message):
+        self.log_area.config(state=tk.NORMAL)
+        self.log_area.insert(tk.END, message + "\n")
+        self.log_area.see(tk.END)
+        self.log_area.config(state=tk.DISABLED)
+        self.root.update()
+
+    def select_schools(self):
+        self.schools_paths = filedialog.askopenfilenames(
+            title="اختر ملفات المدارس", filetypes=[("Excel files", "*.xlsx *.xls")])
+        if self.schools_paths:
+            self.write_log(f"تم اختيار {len(self.schools_paths)} ملف/ملفات مدارس بنجاح.")
+        else:
+            self.write_log("⚠️ لم يتم اختيار أي ملفات.")
+
+    def select_master(self):
+        self.master_path = filedialog.askopenfilename(
+            title="اختر القالب الأساسي", filetypes=[("Excel files", "*.xlsx *.xls")])
+        if self.master_path:
+            self.write_log(f"تم اختيار القالب: {os.path.basename(self.master_path)}")
+        else:
+            self.write_log("⚠️ لم يتم اختيار القالب الأساسي.")
+
+    def process_merge(self):
+        if not self.schools_paths:
+            messagebox.showwarning("تنبيه", "الرجاء اختيار ملفات المدارس أولاً!")
+            return
+        if not self.master_path:
+            messagebox.showwarning("تنبيه", "الرجاء اختيار القالب الأساسي!")
+            return
+
+        self.write_log("\n⏳ جاري تنظيف ومعالجة ملفات المدارس...")
+        df_schools_list = []
+        
+        for filepath in self.schools_paths:
+            filename = os.path.basename(filepath)
+            try:
+                df = pd.read_excel(filepath)
+                df_clean = df.dropna(thresh=10)
+                if len(df_clean) > 2:
+                    df_data_only = df_clean.iloc[2:]
+                    df_schools_list.append(df_data_only)
+                    self.write_log(f"✅ تم سحب {len(df_data_only)} معلم من: {filename}")
+                else:
+                    self.write_log(f"⚠️ تخطي {filename} (فارغ أو بدون معلمين).")
+            except Exception as e:
+                self.write_log(f"❌ خطأ في {filename}: {e}")
+
+        if not df_schools_list:
+            messagebox.showerror("خطأ", "لم يتم العثور على بيانات صالحة للدمج.")
+            return
+
+        all_schools_data = pd.concat(df_schools_list, ignore_index=True)
+        self.write_log(f"📊 إجمالي المعلمين المدموجين: {len(all_schools_data)} معلم.")
+
+        self.write_log(f"\n⏳ جاري الإدراج داخل القالب الأساسي...")
+        try:
+            df_master = pd.read_excel(self.master_path)
+            master_headers = df_master.iloc[:2]
+            
+            all_schools_data.columns = df_master.columns
+            all_schools_data.iloc[:, 0] = range(1, len(all_schools_data) + 1)
+            
+            final_merged_df = pd.concat([master_headers, all_schools_data], ignore_index=True)
+
+            save_path = filedialog.asksaveasfilename(
+                defaultextension=".xlsx",
+                initialfile="النتيجة_النهائية_" + os.path.basename(self.master_path),
+                title="حفظ الملف النهائي",
+                filetypes=[("Excel files", "*.xlsx")]
+            )
+
+            if save_path:
+                final_merged_df.to_excel(save_path, index=False)
+                self.write_log(f"🎉 تم الحفظ بنجاح في:\n{save_path}")
+                messagebox.showinfo("نجاح", "تمت عملية الدمج والتنظيف بنجاح تام!")
+            else:
+                self.write_log("⚠️ تم إلغاء عملية الحفظ.")
+        except Exception as e:
+            self.write_log(f"❌ خطأ أثناء الدمج مع القالب: {e}")
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = ExcelMergerApp(root)
+    root.mainloop()
